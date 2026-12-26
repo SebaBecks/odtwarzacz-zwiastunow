@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<title>Zwiastun</title>
+<style>
+html, body { margin: 0; width: 100%; height: 100%; background: #000; color: #ccc; overflow: hidden; font: 16px sans-serif; }
+iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
+p { padding: 24px; }
+</style>
+</head>
+<body>
+<script>
+/*
+ * Odtwarzacz YouTube dla aplikacji telewizyjnej: index.html?v=<ID filmu>&hl=<język>
+ * Aplikacja z pakietu nie ma adresu strony, a YouTube go wymaga (błąd 153) – dlatego otwiera tę stronę w ramce.
+ * Strona niczego nie zapisuje i nie pobiera; przekazuje tylko stan odtwarzacza i polecenia odtwórz / pauza.
+ * ES5 – przeglądarka telewizora jest z 2017 r.
+ */
+(function () {
+  'use strict';
+  var YT = 'https://www.youtube.com';
+  var arg = function (n) { var m = new RegExp('[?&]' + n + '=([^&]*)').exec(location.search); return m ? m[1] : ''; };
+  var id = arg('v'), hl = arg('hl');
+  if (!/^[\w-]{11}$/.test(id)) {
+    var p = document.createElement('p');
+    p.textContent = 'Odtwarzacz zwiastunów (YouTube).';
+    document.body.appendChild(p);
+    return;
+  }
+  var f = document.createElement('iframe');
+  f.setAttribute('allow', 'autoplay; encrypted-media');
+  f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+  f.src = YT + '/embed/' + id + '?autoplay=1&rel=0&playsinline=1&controls=0&enablejsapi=1' +
+    (/^[a-z]{2}$/.test(hl) ? '&hl=' + hl : '') + '&origin=' + encodeURIComponent(location.origin);
+  document.body.appendChild(f);
+
+  var send = function (o) { f.contentWindow.postMessage(JSON.stringify(o), YT); };
+  // YouTube zaczyna wysyłać stan dopiero po zgłoszeniu się strony
+  var hello = setInterval(function () { try { send({ event: 'listening', id: 1, channel: 'widget' }); } catch (e) { /* ramka się wczytuje */ } }, 500);
+
+  window.addEventListener('message', function (e) {
+    var d;
+    try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; }
+    if (!d) return;
+    if (e.source === f.contentWindow && e.origin === YT) {
+      clearInterval(hello);
+      // aplikacja działa z plików (brak adresu), stąd '*'; to tylko stan odtwarzacza
+      if (window.parent !== window) window.parent.postMessage(typeof e.data === 'string' ? e.data : JSON.stringify(e.data), '*');
+    } else if (window.parent !== window && e.source === window.parent && d.event === 'command' && (d.func === 'playVideo' || d.func === 'pauseVideo')) {
+      send({ event: 'command', func: d.func, args: [] });
+    }
+  });
+})();
+</script>
+</body>
+</html>
